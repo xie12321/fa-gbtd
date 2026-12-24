@@ -18,6 +18,7 @@ CIFAR-100, 12-block DeiT-tiny with MiTA attention, 300 epochs, seed 0:
 | **FA-GBTD best** (`pre512, n=4, w=256, B=6, r=17`) | 6,622,660 | **70.190** | **90.080** | **1.336** | 5:56:04 |
 | FA-GBTD `pre768 w192 r16` | 7,151,908 | 69.270 | 89.300 | 1.359 | 5:23:23 |
 | SwiGLU h768 | 7,138,084 | 68.040 | 88.480 | 1.400 | 4:18:42 |
+| DeiT MLP h768 (original) | 5,380,132 | 69.270 | 89.690 | 1.357 | 4:07:04 |
 
 The 300 epoch run is single-seed.  See `FA_GBTD.md` for the current
 limitations and the list of experiments still needed for a preprint.

@@ -91,10 +91,14 @@ P_layer = (C*d_ff + d_ff) + n*(d_ff/n*w + w)
 | **FA-GBTD best** | 6,622,660 | **70.190** | **90.080** | **1.336** | 5:56:04 |
 | FA-GBTD pre768 w192 r(16,17,16) | 7,151,908 | 69.270 | 89.300 | 1.359 | 5:23:23 |
 | SwiGLU h768 | 7,138,084 | 68.040 | 88.480 | 1.400 | 4:18:42 |
+| DeiT MLP h768 (original) | 5,380,132 | 69.270 | 89.690 | 1.357 | 4:07:04 |
 
+The best FA-GBTD beats the original DeiT MLP baseline by +0.92pp Acc@1 and
++0.39pp Acc@5, with 1.242M (+23.1%) more parameters and 44% longer training.
 The parameter-matched FA-GBTD arm beats SwiGLU h768 by +1.23pp Acc@1 with
 +0.19% parameters.  The smaller best FA-GBTD beats SwiGLU by +2.15pp Acc@1
-with 7.2% fewer parameters, but takes longer to train.
+with 7.2% fewer parameters, but takes longer to train.  Single seed; the
+SwiGLU baseline is weaker than the original MLP, so report both comparisons.
 
 ### Earlier budgets
 
@@ -166,7 +170,7 @@ Priority P0:
 P1:
 
 - 100ep for current best (complete 30/100/300 curve).
-- More FFN baselines: GEGLU, ReGLU, plain MLP 4C, SwiGLU h512/h768.
+- More FFN baselines: GEGLU, ReGLU, SwiGLU h512/h768 (plain MLP 4C done).
 - 300ep re-check of w/d_ff scaling (best was selected at 30ep).
 - Calibration (ECE), perturbation robustness, margin, error-overlap analysis.
 - End-to-end inference/kernel benchmarks and reference-vs-kernel equality.
