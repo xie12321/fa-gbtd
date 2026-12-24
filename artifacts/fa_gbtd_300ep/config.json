@@ -1,0 +1,84 @@
+{
+  "name": "FA-GBTD 300ep best",
+  "short_name": "FA-GBTD",
+  "model_args": {
+    "model": "deit_tiny_patch4_32",
+    "nb_classes": 100,
+    "drop": 0.0,
+    "drop_path": 0.1,
+    "mlp_ratio": 4.0,
+    "input_size": 32,
+    "pool_size": 3,
+    "kv_topk": 3,
+    "ffn": "gbtd",
+    "gbct_blocks": 4,
+    "gbtd_blocks": 6,
+    "gbtd_ranks": [
+      17,
+      17,
+      17
+    ],
+    "gbct_act": "gelu",
+    "gbct_mlp_layers": 1,
+    "gbct_mlp_hidden": 0,
+    "gbct_mlp_width": 256,
+    "gbct_post_sum_linear": false,
+    "gbct_vector_gate": false,
+    "gbtd_shared_vpq": true,
+    "gbct_xv_activation": "none",
+    "gbct_xv_proj_dim": 0,
+    "gbtd_core_init": "diag",
+    "gbtd_kernel": true,
+    "gbtd_pre_dim": 512,
+    "gbtd_out_bias": false,
+    "swiglu_hidden": 0,
+    "swiglu_bias": false,
+    "seed": 0
+  },
+  "preprocess": {
+    "input_size": 32,
+    "eval_transform": "ToTensor + Normalize (CIFAR-100 mean/std; no resize/crop for 32x32 CIFAR)",
+    "arbitrary_image": "RGB, EXIF transpose, ImageOps.fit center-fit to 32x32, then ToTensor + Normalize",
+    "mean": [
+      0.5071,
+      0.4867,
+      0.4408
+    ],
+    "std": [
+      0.2675,
+      0.2565,
+      0.2761
+    ]
+  },
+  "metrics": {
+    "official_training_log": {
+      "acc1": 70.19,
+      "acc5": 90.08,
+      "loss": 1.336,
+      "training_time": "5:56:04",
+      "params": 6622660,
+      "epochs": 300,
+      "seed": 0
+    },
+    "artifact_reeval": {
+      "acc1": 70.21,
+      "acc5": 90.08,
+      "loss": 1.336819155883789,
+      "n": 10000,
+      "split": "CIFAR-100 test",
+      "seconds": 4.383074045181274,
+      "device": "cuda"
+    },
+    "source": {
+      "checkpoint": "experiments/m2_cifar100/runs/gbtd_pre512_ctx192_n4_w256_b6_shared_diag_r17x17x17_300ep_seed0/checkpoint.pth",
+      "checkpoint_sha256": "d7f0f8f0961b50368f2993421f0e53a78be241a315fa655b98d56903456d00dd",
+      "model_sha256": "59142932d4498ab44e83fbc4720c80b5844a924f353b547fdc303d2095cf3d49",
+      "params": 6622660
+    }
+  },
+  "notes": [
+    "Model-only state dict; optimizer/EMA not included.",
+    "Trained/evaluated on CIFAR-100 fine labels (100 classes), 32x32 pixels.",
+    "Arbitrary uploads are out-of-distribution and are forced into these 100 classes."
+  ]
+}

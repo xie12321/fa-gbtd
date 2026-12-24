@@ -1,0 +1,9 @@
+torch>=2.0
+torchvision
+timm>=0.4.12
+einops
+Pillow
+numpy
+# MiTA attention requires a CUDA build matching the local PyTorch/CUDA.
+# Install the wheel matching your environment, e.g. flash-attn==2.6.3.
+flash-attn==2.6.3

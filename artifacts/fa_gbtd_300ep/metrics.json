@@ -1,0 +1,26 @@
+{
+  "official_training_log": {
+    "acc1": 70.19,
+    "acc5": 90.08,
+    "loss": 1.336,
+    "training_time": "5:56:04",
+    "params": 6622660,
+    "epochs": 300,
+    "seed": 0
+  },
+  "artifact_reeval": {
+    "acc1": 70.21,
+    "acc5": 90.08,
+    "loss": 1.336819155883789,
+    "n": 10000,
+    "split": "CIFAR-100 test",
+    "seconds": 4.383074045181274,
+    "device": "cuda"
+  },
+  "source": {
+    "checkpoint": "experiments/m2_cifar100/runs/gbtd_pre512_ctx192_n4_w256_b6_shared_diag_r17x17x17_300ep_seed0/checkpoint.pth",
+    "checkpoint_sha256": "d7f0f8f0961b50368f2993421f0e53a78be241a315fa655b98d56903456d00dd",
+    "model_sha256": "59142932d4498ab44e83fbc4720c80b5844a924f353b547fdc303d2095cf3d49",
+    "params": 6622660
+  }
+}

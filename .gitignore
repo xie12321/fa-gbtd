@@ -1,0 +1,12 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+experiments/runs/
+experiments/*/runs/
+experiments/*/run_gate.out
+*.pt
+*.pth
+!artifacts/fa_gbtd_300ep/model.pt
+.DS_Store
+dist/
