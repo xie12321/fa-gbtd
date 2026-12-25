@@ -56,6 +56,49 @@ class FAGBTDConfig:
 
 
 @dataclass
+class VisualTowerConfig:
+    """NoPE MiTA visual tower configuration."""
+
+    image_size: int = 224
+    patch_size: int = 16
+    hidden_size: int = 768
+    depth: int = 12
+    num_heads: int = 12
+    mlp_ratio: float = 4.0
+    out_hidden_size: int = 1024
+    pool_size: int = 5
+    kv_topk: int = 5
+    drop_rate: float = 0.0
+    attn_drop: float = 0.0
+    drop_path: float = 0.0
+    use_flash: bool = True
+
+    def __post_init__(self) -> None:
+        if self.image_size <= 0 or self.patch_size <= 0:
+            raise ValueError("image_size and patch_size must be positive")
+        if self.image_size % self.patch_size != 0:
+            raise ValueError("image_size must be divisible by patch_size")
+        if self.hidden_size <= 0 or self.out_hidden_size <= 0:
+            raise ValueError("visual hidden sizes must be positive")
+        if self.hidden_size % self.num_heads != 0:
+            raise ValueError("visual hidden_size must be divisible by num_heads")
+        if self.depth <= 0:
+            raise ValueError("depth must be positive")
+        if self.pool_size <= 0 or self.kv_topk <= 0:
+            raise ValueError("pool_size and kv_topk must be positive")
+        if self.mlp_ratio <= 0:
+            raise ValueError("mlp_ratio must be positive")
+
+    @property
+    def grid_size(self) -> int:
+        return self.image_size // self.patch_size
+
+    @property
+    def num_patches(self) -> int:
+        return self.grid_size * self.grid_size
+
+
+@dataclass
 class GeneratorConfig:
     vocab_size: int
     hidden_size: int
@@ -179,4 +222,36 @@ def formal_config() -> GeneratorConfig:
             btd_kernel=True,
         ),
         tie_word_embeddings=True,
+    )
+
+
+def validation_visual_config() -> VisualTowerConfig:
+    """8-layer MiTA visual tower for the ~50M generator."""
+
+    return VisualTowerConfig(
+        image_size=224,
+        patch_size=16,
+        hidden_size=384,
+        depth=8,
+        num_heads=6,
+        mlp_ratio=4.0,
+        out_hidden_size=512,
+        pool_size=5,
+        kv_topk=5,
+    )
+
+
+def formal_visual_config() -> VisualTowerConfig:
+    """12-layer MiTA visual tower for the ~500M generator."""
+
+    return VisualTowerConfig(
+        image_size=224,
+        patch_size=16,
+        hidden_size=768,
+        depth=12,
+        num_heads=12,
+        mlp_ratio=4.0,
+        out_hidden_size=1024,
+        pool_size=5,
+        kv_topk=5,
     )

@@ -7,6 +7,9 @@ must be redistributed with their notices.
 ## MiTA-DeiT training/evaluation code
 
 - Path: `experiments/m2_cifar100/vendor/MiTA-DeiT/`
+- Also vendored attention files: `src/mpg/models/mita_attention.py`,
+  `src/mpg/models/mixed_attention.py` (MiTA/MoBA attention, with a
+  pure-PyTorch fallback added).
 - Source: https://github.com/QishuaiWen/MiTA (MiTA-DeiT)
 - MiTA license: MIT; see `third_party/MiTA_LICENSE`
 - Base code: DeiT, https://github.com/facebookresearch/deit

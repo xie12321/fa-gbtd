@@ -60,14 +60,64 @@ x = x + FA_GBTDFFN(RMSNorm(x))
 The validation size is allowed to float around 50M; the formal decoder is
 ~492.6M parameters after tied embeddings.
 
+## Visual tower
+
+`MPGVisualTower` is a no-APE, no-RoPE MiTA vision encoder:
+
+- 16x16 patch embedding;
+- one internal cls token (required by the MiTA pooling layout);
+- MiTA attention in every block, pool_size=5, kv_topk=5;
+- standard GELU 4x MLP;
+- final layer norm and linear projection to the generator hidden size;
+- only the 196 patch tokens are returned to U (cls is internal).
+
+| | validation | formal |
+|---|---:|---:|
+| layers | 8 | 12 |
+| hidden size | 384 | 768 |
+| heads | 6 | 12 |
+| output width | 512 | 1024 |
+| image / patch | 224 / 16 | 224 / 16 |
+| numeric patch tokens | 196 | 196 |
+| parameters | 14,689,280 | 86,434,816 |
+
+The MiTA FlashAttention path is used on CUDA for fp16/bf16; CPU and fp32
+inputs use the same mixed-softmax computation in pure PyTorch.  The visual
+tower contains no `pos_embed` and no RoPE.
+
+## U assembly
+
+`ImageTextSequenceBuilder` produces the unified sequence and masks the visual
+prefix out of the language loss:
+
+```python
+builder = ImageTextSequenceBuilder(generator, visual_tower)
+seq = builder.build(images, input_ids, labels=text_labels)
+# seq.inputs_embeds: [B, N_visual + N_text, C]
+# seq.modality_mask: True for visual tokens
+# seq.labels: -100 for visual tokens, text_labels for text positions
+out = generator(inputs_embeds=seq.inputs_embeds, labels=seq.labels)
+```
+
+`merge_modality_and_text(modality_tokens, text_embeds, labels)` is the
+lower-level helper and accepts multiple modality prefix tensors.  Text-only or
+extra-modality prefixes use the same interface.  The builder is a plain
+helper (not a second `nn.Module`); it shares the existing generator and visual
+tower parameters.
+
 ## Code layout
 
-- `src/mpg/models/config.py` — config dataclasses and the two presets.
+- `src/mpg/models/config.py` — config dataclasses and the decoder/visual presets.
 - `src/mpg/models/kda.py` — KDA and causal depthwise short convolution.
 - `src/mpg/models/mla.py` — Gated MLA, low-rank KV latent, no position code.
 - `src/mpg/models/ffn.py` — FA-GBTD FFN adapter.
 - `src/mpg/models/generator.py` — `MPGDecoderLayer`, `MPGGenerator`, caches,
   generation, loss.
+- `src/mpg/models/visual.py` — no-APE MiTA visual tower.
+- `src/mpg/models/mita_attention.py`, `mixed_attention.py` — vendored MiTA
+  attention (with a pure-PyTorch fallback for CPU/fp32).
+- `src/mpg/models/unified.py` — `merge_modality_and_text`,
+  `ImageTextSequenceBuilder`, and `UnifiedSequence`.
 
 ## Usage
 
@@ -107,8 +157,12 @@ path.  Install a compatible `fla-core` build for chunkwise CUDA training.
 
 ```bash
 PYTHONPATH=src /home/xie/anaconda3/envs/mita/bin/python tests/test_generator.py
+PYTHONPATH=src /home/xie/anaconda3/envs/mita/bin/python tests/test_visual_sequence.py
 ```
 
-The test checks the 13-layer pattern, both parameter budgets, forward and
-backward, multimodal `inputs_embeds`, cache parity between full forward and
-token-by-token `forward_step` for KDA+GatedMLA, and generation with ids/embeds.
+`test_generator.py` checks the 13-layer pattern, both parameter budgets,
+forward/backward, multimodal `inputs_embeds`, cache parity between full
+forward and token-by-token `forward_step` for KDA+GatedMLA, and generation
+with ids/embeds.  `test_visual_sequence.py` checks the MiTA tower shapes,
+CPU/CUDA attention paths, no-APE structure, U concatenation, labels mask, and
+end-to-end generator forward/backward through the visual prefix.
