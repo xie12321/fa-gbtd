@@ -121,10 +121,43 @@ class MPGGenerator(nn.Module):
         input_ids: torch.Tensor | None = None,
         inputs_embeds: torch.Tensor | None = None,
         labels: torch.Tensor | None = None,
+        attention_mask: torch.Tensor | None = None,
+        cu_seqlens: torch.Tensor | None = None,
     ) -> CausalLMOutput:
         hidden = self._embed(input_ids, inputs_embeds)
-        for layer in self.layers:
-            hidden = layer(hidden)
+        if cu_seqlens is not None:
+            if hidden.size(0) != 1:
+                raise ValueError(
+                    "packed cu_seqlens expects inputs_embeds with batch=1, got %d"
+                    % hidden.size(0)
+                )
+            if attention_mask is not None:
+                mask = attention_mask.to(torch.bool)
+                if mask.shape != hidden.shape[:2] or not bool(mask.all()):
+                    raise ValueError(
+                        "packed sequence must not contain padding; pass "
+                        "cu_seqlens and no attention_mask"
+                    )
+            hidden = self._forward_packed(hidden, cu_seqlens)
+        else:
+            if attention_mask is not None:
+                mask = attention_mask.to(torch.bool)
+                if mask.dim() != 2 or mask.shape != hidden.shape[:2]:
+                    raise ValueError(
+                        "attention_mask must be [B, S] matching inputs, got %s"
+                        % (tuple(mask.shape),)
+                    )
+                if not bool(mask[:, 0].all()):
+                    raise ValueError(
+                        "attention_mask must be right-padded (token 0 active)"
+                    )
+                if bool((mask[:, 1:] & ~mask[:, :-1]).any()):
+                    raise ValueError(
+                        "attention_mask must be right-padded (no token after pad)"
+                    )
+                hidden = hidden * mask.unsqueeze(-1).to(hidden.dtype)
+            for layer in self.layers:
+                hidden = layer(hidden)
         hidden = self.final_norm(hidden)
         logits = self.lm_head(hidden)
         loss = None
@@ -140,6 +173,37 @@ class MPGGenerator(nn.Module):
                 ignore_index=-100,
             )
         return CausalLMOutput(logits=logits, loss=loss)
+
+    def _forward_packed(
+        self,
+        hidden: torch.Tensor,
+        cu_seqlens: torch.Tensor,
+    ) -> torch.Tensor:
+        """Run each packed segment independently through every layer.
+
+        This is the packed-sequence equivalent of Qwen's ``cu_seqlens``
+        varlen attention: segments never see each other, KDA state and causal
+        short-convolution buffers start at zero for every segment, and no pad
+        token exists.
+        """
+        if cu_seqlens.dim() != 1 or cu_seqlens.numel() < 2:
+            raise ValueError("cu_seqlens must be a 1D tensor with >= 2 entries")
+        total = hidden.size(1)
+        bounds = [int(value) for value in cu_seqlens.tolist()]
+        if bounds[0] != 0 or bounds[-1] != total:
+            raise ValueError(
+                "cu_seqlens must start at 0 and end at sequence length %d, got %s"
+                % (total, bounds)
+            )
+        lengths = []
+        for start, end in zip(bounds[:-1], bounds[1:]):
+            if end <= start:
+                raise ValueError("cu_seqlens segments must be non-empty: %s" % bounds)
+            lengths.append(end - start)
+        for layer in self.layers:
+            segments = torch.split(hidden, lengths, dim=1)
+            hidden = torch.cat([layer(segment) for segment in segments], dim=1)
+        return hidden
 
     def forward_step(
         self,

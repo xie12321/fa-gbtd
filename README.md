@@ -14,8 +14,9 @@ release.  The consolidated FA-GBTD notes are in [`FA_GBTD.md`](FA_GBTD.md).
 The decoder-only MPG generator is now implemented under `src/mpg/models/`:
 13 layers (`9 KDA + 4 Gated MLA`), every FFN is FA-GBTD, NoPE, standard
 single-stream residual.  Validation and formal presets are ~47M and ~493M
-parameters with tied embeddings.  The no-APE MiTA visual tower and the
-`U = [visual tokens, text embeddings]` assembly interface are also available.
+parameters with tied embeddings.  The dynamic-resolution Qwen3.5-style visual
+tower and the `U = [visual tokens, text embeddings]` assembly interface
+(including Qwen-style packed sequences with `cu_seqlens`) are also available.
 See [`GENERATOR.md`](GENERATOR.md) for the architecture, configuration table,
 and tests.
 

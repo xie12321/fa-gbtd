@@ -62,28 +62,36 @@ The validation size is allowed to float around 50M; the formal decoder is
 
 ## Visual tower
 
-`MPGVisualTower` is a no-APE, no-RoPE MiTA vision encoder:
+The active visual tower is `QwenVisualTower`, a dynamic-resolution Qwen3.5
+vision encoder:
 
-- 16x16 patch embedding;
-- one internal cls token (required by the MiTA pooling layout);
-- MiTA attention in every block, pool_size=5, kv_topk=5;
-- standard GELU 4x MLP;
-- final layer norm and linear projection to the generator hidden size;
-- only the 196 patch tokens are returned to U (cls is internal).
+- 16x16 patch embedding, `temporal_patch_size=2` (an image is repeated);
+- learned 2D position grid (`num_position_embeddings=2304`) interpolated
+  bilinearly to each image's actual `(H, W)` grid;
+- axial 2D vision RoPE and variable-length packed attention;
+- 2x2 spatial merger, so `N_tokens = (H/32) * (W/32)` for the default
+  patch/merge sizes;
+- no fixed `image_size`; image dimensions are resized to a multiple of
+  `patch_size * spatial_merge_size` within the configured pixel budget.
 
 | | validation | formal |
 |---|---:|---:|
 | layers | 8 | 12 |
 | hidden size | 384 | 768 |
 | heads | 6 | 12 |
+| intermediate size | 1536 | 3072 |
 | output width | 512 | 1024 |
-| image / patch | 224 / 16 | 224 / 16 |
-| numeric patch tokens | 196 | 196 |
-| parameters | 14,689,280 | 86,434,816 |
+| parameters | 18,819,200 | 100,592,896 |
 
-The MiTA FlashAttention path is used on CUDA for fp16/bf16; CPU and fp32
-inputs use the same mixed-softmax computation in pure PyTorch.  The visual
-tower contains no `pos_embed` and no RoPE.
+This tower has learned positions and 2D RoPE.  The NoPE requirement is only
+on the generator trunk.  The earlier `MPGVisualTower` (MiTA, fixed 224x224,
+no positions) remains in the tree as a legacy option, but the Qwen tower is
+the one intended for the dynamic-resolution pipeline.
+
+`load_qwen_vision_weights(tower, model_dir)` loads the `model.visual.*`
+tensor weights from a local Qwen3.5 checkpoint when the optional
+`safetensors` package is installed; the formal preset matches Qwen3.5-0.8B's
+vision configuration.  Otherwise the tower is randomly initialized.
 
 ## U assembly
 
@@ -93,17 +101,30 @@ prefix out of the language loss:
 ```python
 builder = ImageTextSequenceBuilder(generator, visual_tower)
 seq = builder.build(images, input_ids, labels=text_labels)
-# seq.inputs_embeds: [B, N_visual + N_text, C]
+# images may be a list of different-resolution [3, H, W] tensors for Qwen.
+# seq.inputs_embeds: [1, total_tokens, C] (packed, no padding)
+# seq.cu_seqlens: cumulative segment boundaries, Qwen-style packing
 # seq.modality_mask: True for visual tokens
-# seq.labels: -100 for visual tokens, text_labels for text positions
-out = generator(inputs_embeds=seq.inputs_embeds, labels=seq.labels)
+# seq.labels: -100 for visual tokens, text_labels for text tokens
+out = generator(
+    inputs_embeds=seq.inputs_embeds,
+    labels=seq.labels,
+    cu_seqlens=seq.cu_seqlens,
+)
 ```
 
-`merge_modality_and_text(modality_tokens, text_embeds, labels)` is the
-lower-level helper and accepts multiple modality prefix tensors.  Text-only or
-extra-modality prefixes use the same interface.  The builder is a plain
-helper (not a second `nn.Module`); it shares the existing generator and visual
-tower parameters.
+`merge_modality_and_text(modality_tokens, text_embeds, labels)` handles
+same-length modality tensors.  `merge_variable_modality_and_text` handles
+one ragged list per batch item by packing all items back-to-back and storing
+Qwen-style `cu_seqlens`; there is no padding.  Text-only or extra-modality
+prefixes use the same interface.  The builder is a plain helper (not a second
+`nn.Module`); it shares the existing generator and visual tower parameters.
+
+For a packed generator call, each segment is processed independently through
+every layer: KDA state and short-convolution buffers start at zero for each
+segment, GatedMLA is causal only inside its segment, and segments never see
+each other.  The existing `attention_mask` path remains available for
+non-packed calls.
 
 ## Code layout
 
@@ -112,11 +133,12 @@ tower parameters.
 - `src/mpg/models/mla.py` — Gated MLA, low-rank KV latent, no position code.
 - `src/mpg/models/ffn.py` — FA-GBTD FFN adapter.
 - `src/mpg/models/generator.py` — `MPGDecoderLayer`, `MPGGenerator`, caches,
-  generation, loss.
-- `src/mpg/models/visual.py` — no-APE MiTA visual tower.
+  generation, loss, packed `cu_seqlens`, right-padded mask fallback.
+- `src/mpg/models/qwen_vision.py` — dynamic-resolution Qwen3.5 visual tower.
+- `src/mpg/models/visual.py` — legacy fixed-224 no-APE MiTA visual tower.
 - `src/mpg/models/mita_attention.py`, `mixed_attention.py` — vendored MiTA
   attention (with a pure-PyTorch fallback for CPU/fp32).
-- `src/mpg/models/unified.py` — `merge_modality_and_text`,
+- `src/mpg/models/unified.py` — fixed/packed U merging,
   `ImageTextSequenceBuilder`, and `UnifiedSequence`.
 
 ## Usage
@@ -158,11 +180,12 @@ path.  Install a compatible `fla-core` build for chunkwise CUDA training.
 ```bash
 PYTHONPATH=src /home/xie/anaconda3/envs/mita/bin/python tests/test_generator.py
 PYTHONPATH=src /home/xie/anaconda3/envs/mita/bin/python tests/test_visual_sequence.py
+PYTHONPATH=src /home/xie/anaconda3/envs/mita/bin/python tests/test_qwen_vision.py
 ```
 
 `test_generator.py` checks the 13-layer pattern, both parameter budgets,
 forward/backward, multimodal `inputs_embeds`, cache parity between full
 forward and token-by-token `forward_step` for KDA+GatedMLA, and generation
-with ids/embeds.  `test_visual_sequence.py` checks the MiTA tower shapes,
-CPU/CUDA attention paths, no-APE structure, U concatenation, labels mask, and
-end-to-end generator forward/backward through the visual prefix.
+with ids/embeds.  `test_visual_sequence.py` covers the legacy MiTA tower and
+fixed U assembly.  `test_qwen_vision.py` covers the dynamic Qwen tower,
+packed `cu_seqlens` U assembly, and end-to-end generator forward/backward.

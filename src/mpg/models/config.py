@@ -99,6 +99,52 @@ class VisualTowerConfig:
 
 
 @dataclass
+class QwenVisualConfig:
+    """Qwen3.5-style dynamic-resolution visual tower configuration.
+
+    The tower mirrors Qwen3.5's vision encoder: 3D patch embedding, learned
+    2D position embeddings interpolated per image grid, axial 2D RoPE, and
+    a 2x2 spatial merger.  The input image size is not fixed.
+    """
+
+    patch_size: int = 16
+    temporal_patch_size: int = 2
+    in_channels: int = 3
+    hidden_size: int = 768
+    intermediate_size: int = 3072
+    num_heads: int = 12
+    depth: int = 12
+    out_hidden_size: int = 1024
+    hidden_act: str = "gelu_pytorch_tanh"
+    spatial_merge_size: int = 2
+    num_position_embeddings: int = 2304
+    initializer_range: float = 0.02
+    rope_theta: float = 10000.0
+    min_pixels: int = 65536
+    max_pixels: int = 16777216
+
+    def __post_init__(self) -> None:
+        if self.patch_size <= 0 or self.temporal_patch_size <= 0:
+            raise ValueError("patch sizes must be positive")
+        if self.hidden_size <= 0 or self.out_hidden_size <= 0:
+            raise ValueError("visual hidden sizes must be positive")
+        if self.hidden_size % self.num_heads != 0:
+            raise ValueError("visual hidden_size must be divisible by num_heads")
+        if self.depth <= 0:
+            raise ValueError("depth must be positive")
+        if self.spatial_merge_size <= 0:
+            raise ValueError("spatial_merge_size must be positive")
+        if self.num_position_embeddings <= 0:
+            raise ValueError("num_position_embeddings must be positive")
+        if self.min_pixels <= 0 or self.max_pixels < self.min_pixels:
+            raise ValueError("invalid pixel budget")
+
+    @property
+    def head_dim(self) -> int:
+        return self.hidden_size // self.num_heads
+
+
+@dataclass
 class GeneratorConfig:
     vocab_size: int
     hidden_size: int
@@ -254,4 +300,28 @@ def formal_visual_config() -> VisualTowerConfig:
         out_hidden_size=1024,
         pool_size=5,
         kv_topk=5,
+    )
+
+
+def validation_qwen_visual_config() -> QwenVisualConfig:
+    """8-layer Qwen3.5-style dynamic visual tower for the validation model."""
+
+    return QwenVisualConfig(
+        hidden_size=384,
+        intermediate_size=1536,
+        num_heads=6,
+        depth=8,
+        out_hidden_size=512,
+    )
+
+
+def formal_qwen_visual_config() -> QwenVisualConfig:
+    """Qwen3.5-0.8B visual tower configuration for the formal model."""
+
+    return QwenVisualConfig(
+        hidden_size=768,
+        intermediate_size=3072,
+        num_heads=12,
+        depth=12,
+        out_hidden_size=1024,
     )

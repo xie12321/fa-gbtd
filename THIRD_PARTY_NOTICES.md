@@ -18,3 +18,12 @@ must be redistributed with their notices.
   upstream copyright and license notices when redistributing.  The
   repository-root MIT license does not override the Apache-2.0 terms of the
   DeiT-derived portions.
+
+## Qwen3.5 visual tower
+
+- Path: `src/mpg/models/qwen_vision.py`
+- Source: Qwen3.5 vision encoder design and the HuggingFace Transformers
+  Qwen3.5/vision helper implementations.
+- Qwen license: Apache License 2.0; see `third_party/Qwen3.5_LICENSE`.
+- The module is a standalone PyTorch adaptation of the vision encoder
+  architecture (no HuggingFace runtime dependency).
