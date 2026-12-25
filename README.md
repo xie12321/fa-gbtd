@@ -9,6 +9,14 @@ This repository is the cleaned release for the current **FA-GBTD** operator.
 The older FA-MiTA / GBCT / CP development code and notes are not part of this
 release.  The consolidated FA-GBTD notes are in [`FA_GBTD.md`](FA_GBTD.md).
 
+## MPG generator v0
+
+The decoder-only MPG generator is now implemented under `src/mpg/models/`:
+13 layers (`9 KDA + 4 Gated MLA`), every FFN is FA-GBTD, NoPE, standard
+single-stream residual.  Validation and formal presets are ~47M and ~493M
+parameters with tied embeddings.  See [`GENERATOR.md`](GENERATOR.md) for the
+architecture, configuration table, and tests.
+
 ## Current result
 
 CIFAR-100, 12-block DeiT-tiny with MiTA attention, 300 epochs, seed 0:
